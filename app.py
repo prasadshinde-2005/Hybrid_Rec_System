@@ -6,12 +6,24 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import List, Optional
-
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+from pathlib import Path
 from Content_base_filtered import content_recommendation
 from hybrid_recommendations import HybridRecommenderSystem
 
 
 app = FastAPI(title="Spotify Song Recommender API", version="1.0")
+
+# mounting with frontend 
+BASE_DIR = Path(__file__).resolve().parent
+STATIC_DIR = BASE_DIR / "static"
+
+app.mount(
+    "/static",
+    StaticFiles(directory=STATIC_DIR),
+    name="static"
+)
 
 # ============ CORS (Frontend ko access dene ke liye) ============
 app.add_middleware(
@@ -68,8 +80,7 @@ class RecommendResponse(BaseModel):
 # ============ ENDPOINTS ============
 @app.get("/")
 def root():
-    return {"message": "Song Recommender API is running. Test at /docs"}
-
+    return FileResponse(STATIC_DIR / "index.html")
 
 @app.get("/health")
 def health():
