@@ -53,6 +53,43 @@ track_ids = load("data/track_ids.npy", allow_pickle=True)
 print("Data loaded successfully!")
 
 
+# ============ SEARCH SUGGESTIONS ============
+
+search_data = pd.concat(
+    [songs_data, filtered_data],
+    ignore_index=True
+).drop_duplicates(subset=["name", "artist"])
+
+
+@app.get("/suggest")
+def suggest(q: str):
+    query = q.strip().lower()
+
+    if len(query) < 2:
+        return []
+
+    matches = search_data[
+        search_data["name"].str.contains(
+            query, na=False, regex=False
+        ) |
+        search_data["artist"].str.contains(
+            query, na=False, regex=False
+        )
+    ]
+
+    matches = matches.drop_duplicates(
+        subset=["name", "artist"]
+    ).head(10)
+
+    return [
+        {
+            "song_name": row["name"].title(),
+            "artist_name": row["artist"].title()
+        }
+        for _, row in matches.iterrows()
+    ]
+
+
 # ============ HELPERS ============
 def song_exists(df: pd.DataFrame, song: str, artist: str) -> bool:
     return bool(((df["name"] == song) & (df["artist"] == artist)).any())
@@ -76,12 +113,6 @@ class RecommendResponse(BaseModel):
     engine: str
     recommendations: List[SongOut]
 
-# Prepare searchable song database
-search_data = pd.concat(
-    [songs_data, filtered_data],
-    ignore_index=True
-).drop_duplicates(subset=["name", "artist"])
-
 # ============ ENDPOINTS ============
 @app.get("/")
 def root():
@@ -94,32 +125,6 @@ def health():
         "songs": len(songs_data),
         "filtered_songs": len(filtered_data),
     }
-
-@app.get("/suggest")
-def suggest(q: str):
-    query = q.strip().lower()
-
-    if len(query) < 2:
-        return []
-
-    # Search song name or artist name
-    matches = search_data[
-        search_data["name"].str.contains(query, na=False, regex=False) |
-        search_data["artist"].str.contains(query, na=False, regex=False)
-    ]
-
-    # Return maximum 10 suggestions
-    matches = matches.drop_duplicates(
-        subset=["name", "artist"]
-    ).head(10)
-
-    return [
-        {
-            "song_name": row["name"].title(),
-            "artist_name": row["artist"].title()
-        }
-        for _, row in matches.iterrows()
-    ]
 
 
 @app.post("/recommend", response_model=RecommendResponse)

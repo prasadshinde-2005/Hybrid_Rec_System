@@ -1,5 +1,15 @@
 
-const API_URL = "http://localhost:8000";
+/* =========================================================
+   0. API CONFIGURATION
+   ========================================================= */
+
+// Frontend is served by FastAPI, so use the same origin.
+const API_URL = window.location.origin;
+
+
+/* =========================================================
+   1. DOM ELEMENTS
+   ========================================================= */
 
 const songInput       = document.getElementById("songName");
 const artistInput     = document.getElementById("artistName");
@@ -16,360 +26,493 @@ const resultsDiv      = document.getElementById("results");
 
 
 /* =========================================================
-   1. Floating Music Notes (Background)
+   2. FLOATING MUSIC NOTES
    ========================================================= */
 
 (function createMusicNotes() {
-  const notesContainer = document.getElementById("musicNotes");
-  if (!notesContainer) return;
+    const notesContainer = document.getElementById("musicNotes");
 
-  const symbols = ["♪", "♫", "♬", "🎵", "🎶"];
+    if (!notesContainer) return;
 
-  for (let i = 0; i < 15; i++) {
-    const note = document.createElement("div");
+    const symbols = ["♪", "♫", "♬", "🎵", "🎶"];
 
-    note.className = "note";
-    note.textContent = symbols[Math.floor(Math.random() * symbols.length)];
-    note.style.left = Math.random() * 100 + "%";
-    note.style.fontSize = (16 + Math.random() * 20) + "px";
-    note.style.animationDuration = (10 + Math.random() * 15) + "s";
-    note.style.animationDelay = (Math.random() * 10) + "s";
+    for (let i = 0; i < 15; i++) {
+        const note = document.createElement("div");
 
-    notesContainer.appendChild(note);
-  }
+        note.className = "note";
+        note.textContent =
+            symbols[Math.floor(Math.random() * symbols.length)];
+
+        note.style.left = Math.random() * 100 + "%";
+        note.style.fontSize = (16 + Math.random() * 20) + "px";
+        note.style.animationDuration = (10 + Math.random() * 15) + "s";
+        note.style.animationDelay = (Math.random() * 10) + "s";
+
+        notesContainer.appendChild(note);
+    }
 })();
 
 
 /* =========================================================
-   2. Diversity Slider
+   3. DIVERSITY SLIDER
    ========================================================= */
 
 function updateDiversityBars() {
-  const d = parseInt(diversitySlider.value, 10);
+    const d = parseInt(diversitySlider.value, 10);
 
-  diversityValue.textContent = d;
+    diversityValue.textContent = d;
 
-  const personalizedPct = (10 - d) * 10;
-  const diversePct = d * 10;
+    const personalizedPct = (10 - d) * 10;
+    const diversePct = d * 10;
 
-  barPersonalized.style.width = personalizedPct + "%";
-  barDiverse.style.width = diversePct + "%";
+    barPersonalized.style.width = personalizedPct + "%";
+    barDiverse.style.width = diversePct + "%";
 
-  barPersonalized.textContent = personalizedPct ? personalizedPct + "%" : "";
-  barDiverse.textContent = diversePct ? diversePct + "%" : "";
+    barPersonalized.textContent =
+        personalizedPct ? personalizedPct + "%" : "";
+
+    barDiverse.textContent =
+        diversePct ? diversePct + "%" : "";
 }
 
 diversitySlider.addEventListener("input", updateDiversityBars);
+
 updateDiversityBars();
 
 
 /* =========================================================
-   3. Status Helper
+   4. STATUS HELPER
    ========================================================= */
 
 function setStatus(type, message) {
-  statusDiv.className = type;
-  statusDiv.textContent = message;
-  statusDiv.style.display = message ? "block" : "none";
+    statusDiv.className = type;
+    statusDiv.textContent = message;
+    statusDiv.style.display = message ? "block" : "none";
 }
 
 
 /* =========================================================
-   4. SONG AUTOCOMPLETE / SEARCH SUGGESTIONS
+   5. SONG AUTOCOMPLETE
    ========================================================= */
 
-let debounceTimer;
+let debounceTimer = null;
 let suggestionController = null;
 
+
+// Hide suggestions
 function hideSuggestions() {
-  suggestionsDiv.innerHTML = "";
-  suggestionsDiv.classList.remove("show");
-}
-
-function displaySuggestions(songs) {
-  suggestionsDiv.innerHTML = "";
-
-  if (!songs || songs.length === 0) {
-    const emptyMessage = document.createElement("div");
-
-    emptyMessage.className = "suggestion-empty";
-    emptyMessage.textContent = "No matching songs found.";
-
-    suggestionsDiv.appendChild(emptyMessage);
-    suggestionsDiv.classList.add("show");
-
-    return;
-  }
-
-  songs.forEach(song => {
-    const item = document.createElement("div");
-
-    item.className = "suggestion-item";
-
-    const songName = document.createElement("strong");
-    songName.textContent = song.song_name;
-
-    const artistName = document.createElement("span");
-    artistName.textContent = song.artist_name;
-
-    item.appendChild(songName);
-    item.appendChild(artistName);
-
-    // Fill both inputs when user selects a suggestion
-    item.addEventListener("click", () => {
-      songInput.value = song.song_name;
-      artistInput.value = song.artist_name;
-
-      hideSuggestions();
-      songInput.focus();
-    });
-
-    suggestionsDiv.appendChild(item);
-  });
-
-  suggestionsDiv.classList.add("show");
+    suggestionsDiv.innerHTML = "";
+    suggestionsDiv.classList.remove("show");
 }
 
 
-// Listen whenever user types something
-songInput.addEventListener("input", () => {
-  clearTimeout(debounceTimer);
+// Select a song and fill both input fields
+function selectSuggestion(song) {
+    songInput.value = song.song_name;
+    artistInput.value = song.artist_name;
 
-  // Cancel previous search request if still running
-  if (suggestionController) {
-    suggestionController.abort();
-  }
-
-  const query = songInput.value.trim();
-
-  // Don't show suggestions for less than 2 characters
-  if (query.length < 2) {
     hideSuggestions();
-    return;
-  }
 
-  // Wait 300ms before sending API request
-  debounceTimer = setTimeout(async () => {
-    suggestionController = new AbortController();
+    songInput.focus();
+}
 
-    try {
-      const response = await fetch(
-        `${API_URL}/suggest?q=${encodeURIComponent(query)}`,
-        { signal: suggestionController.signal }
-      );
 
-      if (!response.ok) {
-        throw new Error("Unable to fetch song suggestions.");
-      }
+// Display suggestions returned by FastAPI
+function displaySuggestions(songs) {
+    suggestionsDiv.innerHTML = "";
 
-      const songs = await response.json();
+    if (!Array.isArray(songs) || songs.length === 0) {
+        const emptyMessage = document.createElement("div");
 
-      // Display matching songs
-      displaySuggestions(songs);
+        emptyMessage.className = "suggestion-empty";
+        emptyMessage.textContent = "No matching songs found.";
 
-    } catch (error) {
-      if (error.name === "AbortError") {
+        suggestionsDiv.appendChild(emptyMessage);
+        suggestionsDiv.classList.add("show");
+
         return;
-      }
-
-      console.error("Autocomplete error:", error);
-      hideSuggestions();
     }
 
-  }, 300);
+    songs.forEach((song) => {
+        const item = document.createElement("div");
+
+        item.className = "suggestion-item";
+
+        const songName = document.createElement("strong");
+        songName.textContent = song.song_name;
+
+        const artistName = document.createElement("span");
+        artistName.textContent = song.artist_name;
+
+        item.appendChild(songName);
+        item.appendChild(artistName);
+
+        // Click suggestion to fill song and artist
+        item.addEventListener("click", () => {
+            selectSuggestion(song);
+        });
+
+        suggestionsDiv.appendChild(item);
+    });
+
+    suggestionsDiv.classList.add("show");
+}
+
+
+// Listen to song input
+songInput.addEventListener("input", () => {
+
+    // Cancel previous timer
+    clearTimeout(debounceTimer);
+
+    // Cancel previous API request
+    if (suggestionController) {
+        suggestionController.abort();
+        suggestionController = null;
+    }
+
+    const query = songInput.value.trim();
+
+    // Wait until at least 2 characters are entered
+    if (query.length < 2) {
+        hideSuggestions();
+        return;
+    }
+
+    // Wait 300ms before making the API request
+    debounceTimer = setTimeout(async () => {
+
+        const controller = new AbortController();
+        suggestionController = controller;
+
+        try {
+            const response = await fetch(
+                `${API_URL}/suggest?q=${encodeURIComponent(query)}`,
+                {
+                    signal: controller.signal
+                }
+            );
+
+            if (!response.ok) {
+                throw new Error("Unable to fetch song suggestions.");
+            }
+
+            const songs = await response.json();
+
+            // Ignore outdated search results
+            if (
+                songInput.value.trim() === query &&
+                suggestionController === controller
+            ) {
+                displaySuggestions(songs);
+            }
+
+        } catch (error) {
+
+            if (error.name === "AbortError") {
+                return;
+            }
+
+            console.error("Autocomplete error:", error);
+
+            hideSuggestions();
+
+        } finally {
+
+            if (suggestionController === controller) {
+                suggestionController = null;
+            }
+        }
+
+    }, 300);
 });
 
 
-// Hide suggestions when clicking outside the search field
+// Hide suggestions when clicking outside
 document.addEventListener("click", (event) => {
-  if (
-    !songInput.contains(event.target) &&
-    !suggestionsDiv.contains(event.target)
-  ) {
-    hideSuggestions();
-  }
+
+    if (
+        !songInput.contains(event.target) &&
+        !suggestionsDiv.contains(event.target)
+    ) {
+        hideSuggestions();
+    }
+
 });
 
 
-// Hide suggestions when pressing Escape
+// Hide suggestions with Escape key
 songInput.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") {
-    hideSuggestions();
-  }
+
+    if (event.key === "Escape") {
+        hideSuggestions();
+    }
+
 });
 
 
 /* =========================================================
-   5. Render Recommendations
+   6. AUDIO PREVIEW HELPER
+   ========================================================= */
+
+function createAudioPreview(url) {
+
+    if (typeof url === "string" && url.trim()) {
+
+        try {
+            const parsedUrl = new URL(url, window.location.origin);
+
+            if (
+                parsedUrl.protocol === "http:" ||
+                parsedUrl.protocol === "https:"
+            ) {
+                const audio = document.createElement("audio");
+
+                audio.controls = true;
+                audio.preload = "none";
+                audio.src = parsedUrl.href;
+
+                return audio;
+            }
+
+        } catch (error) {
+            console.warn("Invalid audio preview URL:", url);
+        }
+    }
+
+    const message = document.createElement("span");
+
+    message.textContent = "No preview available";
+    message.style.opacity = "0.6";
+    message.style.fontSize = "13px";
+    message.style.display = "block";
+    message.style.marginTop = "12px";
+
+    return message;
+}
+
+
+/* =========================================================
+   7. RENDER RECOMMENDATIONS
    ========================================================= */
 
 function renderRecommendations(engine, recommendations) {
-  resultsDiv.innerHTML = "";
 
-  if (!recommendations || recommendations.length === 0) {
-    setStatus("error", "No recommendations found.");
-    return;
-  }
+    resultsDiv.innerHTML = "";
 
-  /* ---- Currently Playing (first song) ---- */
-
-  const firstSong = recommendations[0];
-
-  const currentSection = document.createElement("div");
-  currentSection.className = "currently-playing-section";
-
-  const audioHtmlCurrent = firstSong.spotify_preview_url
-    ? `<audio controls preload="none" src="${firstSong.spotify_preview_url}"></audio>`
-    : `<span style="opacity:0.6;font-size:13px;display:block;margin-top:12px;">No preview available</span>`;
-
-  currentSection.innerHTML = `
-    <div class="album-art playing">🎵</div>
-    <div class="current-info">
-      <div class="section-title">
-        Currently Playing
-        <span class="equalizer">
-          <span></span><span></span><span></span><span></span>
-        </span>
-      </div>
-      <strong>${firstSong.name}</strong>
-      <span>by ${firstSong.artist}</span>
-      ${audioHtmlCurrent}
-    </div>
-  `;
-
-  resultsDiv.appendChild(currentSection);
+    if (!Array.isArray(recommendations) || recommendations.length === 0) {
+        setStatus("error", "No recommendations found.");
+        return;
+    }
 
 
-  /* ---- Up Next (rest of songs) ---- */
+    // Currently Playing - First Song
 
-  if (recommendations.length > 1) {
-    const upNextSection = document.createElement("div");
+    const firstSong = recommendations[0];
 
-    upNextSection.className = "up-next-section";
+    const currentSection = document.createElement("div");
+    currentSection.className = "currently-playing-section";
 
-    const nextTitle = document.createElement("div");
+    const albumArt = document.createElement("div");
+    albumArt.className = "album-art playing";
+    albumArt.textContent = "🎵";
 
-    nextTitle.className = "section-title";
-    nextTitle.innerHTML = `Up Next 🎵`;
+    const currentInfo = document.createElement("div");
+    currentInfo.className = "current-info";
 
-    upNextSection.appendChild(nextTitle);
+    const sectionTitle = document.createElement("div");
+    sectionTitle.className = "section-title";
+    sectionTitle.appendChild(document.createTextNode("Currently Playing "));
 
-    recommendations.slice(1).forEach((song, idx) => {
-      const pos = idx + 2;
+    const equalizer = document.createElement("span");
+    equalizer.className = "equalizer";
 
-      const card = document.createElement("div");
+    for (let i = 0; i < 4; i++) {
+        equalizer.appendChild(document.createElement("span"));
+    }
 
-      card.className = "song-card";
-      card.style.animationDelay = (idx * 0.06) + "s";
+    sectionTitle.appendChild(equalizer);
 
-      const audioHtml = song.spotify_preview_url
-        ? `<audio controls preload="none" src="${song.spotify_preview_url}"></audio>`
-        : `<span style="opacity:0.6;font-size:13px;">No preview</span>`;
+    const currentName = document.createElement("strong");
+    currentName.textContent = firstSong.name;
 
-      card.innerHTML = `
-        <span class="song-number">${pos}</span>
-        <div class="song-info">
-          <strong>${song.name}</strong>
-          <span>by ${song.artist}</span>
-        </div>
-        ${audioHtml}
-      `;
+    const currentArtist = document.createElement("span");
+    currentArtist.textContent = "by " + firstSong.artist;
 
-      upNextSection.appendChild(card);
-    });
+    currentInfo.appendChild(sectionTitle);
+    currentInfo.appendChild(currentName);
+    currentInfo.appendChild(currentArtist);
+    currentInfo.appendChild(
+        createAudioPreview(firstSong.spotify_preview_url)
+    );
 
-    resultsDiv.appendChild(upNextSection);
-  }
+    currentSection.appendChild(albumArt);
+    currentSection.appendChild(currentInfo);
+
+    resultsDiv.appendChild(currentSection);
+
+
+    // Up Next - Remaining Songs
+
+    if (recommendations.length > 1) {
+
+        const upNextSection = document.createElement("div");
+        upNextSection.className = "up-next-section";
+
+        const nextTitle = document.createElement("div");
+        nextTitle.className = "section-title";
+        nextTitle.textContent = "Up Next 🎵";
+
+        upNextSection.appendChild(nextTitle);
+
+        recommendations.slice(1).forEach((song, idx) => {
+
+            const pos = idx + 2;
+
+            const card = document.createElement("div");
+            card.className = "song-card";
+            card.style.animationDelay = (idx * 0.06) + "s";
+
+            const number = document.createElement("span");
+            number.className = "song-number";
+            number.textContent = pos;
+
+            const songInfo = document.createElement("div");
+            songInfo.className = "song-info";
+
+            const songName = document.createElement("strong");
+            songName.textContent = song.name;
+
+            const artistName = document.createElement("span");
+            artistName.textContent = "by " + song.artist;
+
+            songInfo.appendChild(songName);
+            songInfo.appendChild(artistName);
+
+            card.appendChild(number);
+            card.appendChild(songInfo);
+            card.appendChild(
+                createAudioPreview(song.spotify_preview_url)
+            );
+
+            upNextSection.appendChild(card);
+
+        });
+
+        resultsDiv.appendChild(upNextSection);
+    }
 }
 
 
 /* =========================================================
-   6. Recommendation Button
+   8. RECOMMENDATION BUTTON
    ========================================================= */
 
 recommendBtn.addEventListener("click", async () => {
 
-  const song_name = songInput.value.trim();
-  const artist_name = artistInput.value.trim();
+    const song_name = songInput.value.trim();
+    const artist_name = artistInput.value.trim();
 
-  const k = parseInt(kSelect.value, 10);
-  const diversity = parseInt(diversitySlider.value, 10);
-
-  if (!song_name || !artist_name) {
-    setStatus("info", "Please enter both song name and artist name.");
-    return;
-  }
-
-  // Hide autocomplete when recommendations start
-  hideSuggestions();
-
-  recommendBtn.disabled = true;
-
-  setStatus("info", "Loading recommendations...");
+    const k = parseInt(kSelect.value, 10);
+    const diversity = parseInt(diversitySlider.value, 10);
 
 
-  /* Skeleton loader */
+    // Validate inputs
+    if (!song_name || !artist_name) {
 
-  resultsDiv.innerHTML = `
-    <div class="skeleton-container">
-      <div class="skeleton" style="height:120px;"></div>
-      <div class="skeleton"></div>
-      <div class="skeleton"></div>
-      <div class="skeleton"></div>
-    </div>
-  `;
+        setStatus(
+            "info",
+            "Please enter both song name and artist name."
+        );
 
-
-  try {
-
-    const response = await fetch(`${API_URL}/recommend`, {
-      method: "POST",
-
-      headers: {
-        "Content-Type": "application/json"
-      },
-
-      body: JSON.stringify({
-        song_name,
-        artist_name,
-        k,
-        diversity
-      })
-    });
-
-    const data = await response.json().catch(() => ({}));
-
-    if (!response.ok) {
-      throw new Error(data.detail || "Something went wrong.");
+        return;
     }
 
 
-    /* Show diversity chart only for hybrid engine */
+    // Hide suggestions
+    hideSuggestions();
 
-    if (data.engine === "hybrid") {
-      diversityField.style.display = "flex";
-      updateDiversityBars();
+    // Disable button during API request
+    recommendBtn.disabled = true;
 
-    } else {
-      diversityField.style.display = "none";
+    setStatus("info", "Loading recommendations...");
+
+
+    // Skeleton loader
+    resultsDiv.innerHTML = `
+        <div class="skeleton-container">
+            <div class="skeleton" style="height:120px;"></div>
+            <div class="skeleton"></div>
+            <div class="skeleton"></div>
+            <div class="skeleton"></div>
+        </div>
+    `;
+
+
+    try {
+
+        const response = await fetch(`${API_URL}/recommend`, {
+
+            method: "POST",
+
+            headers: {
+                "Content-Type": "application/json"
+            },
+
+            body: JSON.stringify({
+                song_name,
+                artist_name,
+                k,
+                diversity
+            })
+
+        });
+
+
+        const data = await response.json().catch(() => ({}));
+
+
+        if (!response.ok) {
+            throw new Error(
+                data.detail || "Something went wrong."
+            );
+        }
+
+
+        // Show diversity chart only for hybrid engine
+        if (data.engine === "hybrid") {
+
+            diversityField.style.display = "flex";
+            updateDiversityBars();
+
+        } else {
+
+            diversityField.style.display = "none";
+
+        }
+
+
+        setStatus(
+            "success",
+            `Found ${data.recommendations.length} recommendations using ${data.engine} filtering.`
+        );
+
+
+        renderRecommendations(
+            data.engine,
+            data.recommendations
+        );
+
+
+    } catch (err) {
+
+        setStatus("error", err.message);
+        resultsDiv.innerHTML = "";
+
+    } finally {
+
+        recommendBtn.disabled = false;
+
     }
 
-
-    setStatus(
-      "success",
-      `Found ${data.recommendations.length} recommendations using ${data.engine} filtering.`
-    );
-
-    renderRecommendations(data.engine, data.recommendations);
-
-  } catch (err) {
-
-    setStatus("error", err.message);
-    resultsDiv.innerHTML = "";
-
-  } finally {
-
-    recommendBtn.disabled = false;
-
-  }
 });
