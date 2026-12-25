@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -19,7 +20,15 @@
     <section class="form">
       <div class="field">
         <label for="songName">Song name</label>
-        <input type="text" id="songName" placeholder="e.g. blinding lights" />
+        <input
+          type="text"
+          id="songName"
+          placeholder="e.g. blinding lights"
+          autocomplete="off"
+        />
+
+        <!-- Autocomplete suggestions appear here -->
+        <div id="songSuggestions"></div>
       </div>
 
       <div class="field">
