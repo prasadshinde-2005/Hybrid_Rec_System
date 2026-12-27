@@ -152,4 +152,4 @@ jobs:
             fi
 
             sudo docker ps
-            echo "Deployment completed successfully!"
+            echo "Deployment completed successfully Happy Babe !""
