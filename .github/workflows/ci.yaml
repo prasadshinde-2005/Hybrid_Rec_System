@@ -25,13 +25,13 @@ jobs:
         with:
           python-version: "3.12"
 
-      # 3. Install packages
+      # 3. Install dependencies
       - name: Install Packages
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      # 4. Configure AWS for DVC
+      # 4. Configure AWS credentials for DVC
       - name: Configure AWS Credentials for DVC
         uses: aws-actions/configure-aws-credentials@v5
         with:
@@ -44,19 +44,30 @@ jobs:
         run: |
           dvc pull
 
-      # 6. Run application
+      # 6. Start application for testing
       - name: Run Application
         run: |
           nohup uvicorn app:app --host 0.0.0.0 --port 8000 > app.log 2>&1 &
           echo $! > app.pid
-          sleep 10
+
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:8000/ > /dev/null; then
+              echo "Application started successfully"
+              exit 0
+            fi
+            sleep 2
+          done
+
+          echo "Application failed to start"
+          cat app.log
+          exit 1
 
       # 7. Test application
       - name: Test Application
         run: |
           pytest test_app.py -v
 
-      # 8. Stop application
+      # 8. Stop test application
       - name: Stop Application
         if: always()
         run: |
@@ -64,7 +75,7 @@ jobs:
             kill "$(cat app.pid)" || true
           fi
 
-      # 9. Configure AWS for ECR
+      # 9. Configure AWS credentials for ECR
       - name: Configure AWS Credentials for ECR
         uses: aws-actions/configure-aws-credentials@v5
         with:
@@ -91,15 +102,7 @@ jobs:
           docker push $REGISTRY/$REPOSITORY:$IMAGE_TAG
           docker push $REGISTRY/$REPOSITORY:latest
 
-      # 12. Verify image in ECR
-      - name: Verify ECR Image
-        run: |
-          aws ecr describe-images \
-            --repository-name spotify-hybrid-rec \
-            --region eu-north-1 \
-            --image-ids imageTag=${{ github.sha }}
-
-      # 13. Deploy image on EC2
+      # 12. Deploy image on EC2
       - name: Deploy to EC2
         uses: appleboy/ssh-action@v1.2.0
         env:
@@ -115,24 +118,38 @@ jobs:
             ECR_REGISTRY=985879611438.dkr.ecr.eu-north-1.amazonaws.com
             ECR_REPOSITORY=spotify-hybrid-rec
 
-            # Login to ECR using EC2 IAM role
+            echo "Logging in to Amazon ECR..."
+
             aws ecr get-login-password --region eu-north-1 | \
               sudo docker login \
               --username AWS \
               --password-stdin $ECR_REGISTRY
 
-            # Pull the exact image built by GitHub Actions
+            echo "Pulling new Docker image..."
+
             sudo docker pull $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
 
-            # Remove previous container
+            echo "Removing old container..."
+
             sudo docker rm -f spotify-app || true
 
-            # Run updated container
+            echo "Starting new container..."
+
             sudo docker run -d \
               --name spotify-app \
               --restart unless-stopped \
               -p 8000:8000 \
               $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
 
-            # Verify container
-            sudo docker ps --filter name=spotify-app
+            echo "Checking container status..."
+
+            sleep 10
+
+            if [ "$(sudo docker inspect -f '{{.State.Running}}' spotify-app)" != "true" ]; then
+              echo "New container failed. Showing logs:"
+              sudo docker logs spotify-app
+              exit 1
+            fi
+
+            sudo docker ps
+            echo "Deployment completed successfully!"

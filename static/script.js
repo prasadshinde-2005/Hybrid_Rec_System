@@ -255,6 +255,13 @@ songInput.addEventListener("keydown", (event) => {
    6. AUDIO PREVIEW HELPER
    ========================================================= */
 
+/* =========================================================
+   6. AUDIO PREVIEW HELPER
+   ========================================================= */
+
+// Keep track of the currently playing audio
+let currentlyPlayingAudio = null;
+
 function createAudioPreview(url) {
 
     if (typeof url === "string" && url.trim()) {
@@ -271,6 +278,27 @@ function createAudioPreview(url) {
                 audio.controls = true;
                 audio.preload = "none";
                 audio.src = parsedUrl.href;
+
+                // Stop other audio players when this one starts
+                audio.addEventListener("play", () => {
+
+                    if (
+                        currentlyPlayingAudio &&
+                        currentlyPlayingAudio !== audio
+                    ) {
+                        currentlyPlayingAudio.pause();
+                        currentlyPlayingAudio.currentTime = 0;
+                    }
+
+                    currentlyPlayingAudio = audio;
+                });
+
+                // Clear reference when current audio finishes
+                audio.addEventListener("ended", () => {
+                    if (currentlyPlayingAudio === audio) {
+                        currentlyPlayingAudio = null;
+                    }
+                });
 
                 return audio;
             }
@@ -290,7 +318,6 @@ function createAudioPreview(url) {
 
     return message;
 }
-
 
 /* =========================================================
    7. RENDER RECOMMENDATIONS
