@@ -68,11 +68,51 @@ jobs:
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2    
 
-      - name: Build, tag, and push docker image to Amazon ECR
+      - name: Build, tag, and push Docker image
         env:
           REGISTRY: ${{ steps.login-ecr.outputs.registry }}
-          REPOSITORY: ${{ secrets.ECR_REPOSITORY_URI }}
-          IMAGE_TAG: latest
+          REPOSITORY: spotify-hybrid-rec
+          IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build -t $REGISTRY/$REPOSITORY:$IMAGE_TAG .
-          docker push $REGISTRY/$REPOSITORY:$IMAGE_TAG        
+          docker build \
+            -t $REGISTRY/$REPOSITORY:$IMAGE_TAG \
+            -t $REGISTRY/$REPOSITORY:latest .
+
+
+   # 5. Deploy image on EC2
+      - name: Deploy to EC2
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ubuntu
+          key: ${{ secrets.EC2_SSH_KEY }}
+          envs: IMAGE_TAG
+          script: |
+            set -e
+
+            ECR_REGISTRY=985879611438.dkr.ecr.eu-north-1.amazonaws.com
+            ECR_REPOSITORY=spotify-hybrid-rec
+
+            # Login to ECR using EC2 IAM role
+            aws ecr get-login-password --region eu-north-1 | \
+              sudo docker login \
+              --username AWS \
+              --password-stdin $ECR_REGISTRY
+
+            # Pull the newly built image
+            sudo docker pull $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+
+            # Remove previous container
+            sudo docker rm -f spotify-app || true
+
+            # Run updated container
+            sudo docker run -d \
+              --name spotify-app \
+              --restart unless-stopped \
+              -p 8000:8000 \
+              $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+
+            # Verify container status
+            sudo docker ps            
