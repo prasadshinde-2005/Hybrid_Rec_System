@@ -68,16 +68,15 @@ jobs:
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2    
 
-      - name: Build, tag, and push Docker image
+
+      - name: Build, tag, and push docker image to Amazon ECR
         env:
           REGISTRY: ${{ steps.login-ecr.outputs.registry }}
-          REPOSITORY: spotify-hybrid-rec
-          IMAGE_TAG: ${{ github.sha }}
+          REPOSITORY: ${{ secrets.ECR_REPOSITORY_URI }}
+          IMAGE_TAG: latest
         run: |
-          docker build \
-            -t $REGISTRY/$REPOSITORY:$IMAGE_TAG \
-            -t $REGISTRY/$REPOSITORY:latest .
-
+          docker build -t $REGISTRY/$REPOSITORY:$IMAGE_TAG .
+          docker push $REGISTRY/$REPOSITORY:$IMAGE_TAG
 
    # 5. Deploy image on EC2
       - name: Deploy to EC2
